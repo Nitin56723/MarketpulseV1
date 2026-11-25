@@ -2,7 +2,7 @@
 Configuration module for MarketPulse.
 
 This module centralizes application settings, environment variable parsing,
-file system paths, and logging configuration.
+file system paths, tracked financial assets, RSS news feeds, and logging.
 """
 
 from dataclasses import dataclass, field
@@ -31,6 +31,34 @@ DEFAULT_COMPANIES: Dict[str, str] = {
     "PERSISTENT": "Persistent Systems Limited",
 }
 
+# Aliases and keywords for associating news and corporate announcements with stocks
+COMPANY_ALIASES: Dict[str, List[str]] = {
+    "INFY": ["infosys", "infy", "salil parekh"],
+    "TCS": ["tcs", "tata consultancy", "tata consultancy services", "k krithivasan"],
+    "WIPRO": ["wipro", "srini pallia", "rishad premji", "azim premji"],
+    "HCLTECH": ["hcl", "hcltech", "hcl technologies", "c vijayakumar", "roshni nadar"],
+    "TECHM": ["tech mahindra", "techm", "mohit joshi"],
+    "LTIM": ["ltimindtree", "ltim", "l&t infotech", "mindtree", "debashis chatterjee"],
+    "PERSISTENT": ["persistent systems", "persistent", "sandeep kalra", "anand deshpande"],
+}
+
+# Corporate announcement & news event classification keywords
+EVENT_KEYWORDS: Dict[str, List[str]] = {
+    "EARNINGS": ["earnings", "quarterly result", "q1", "q2", "q3", "q4", "net profit", "revenue", "ebitda", "ebit", "pat"],
+    "CONTRACTS": ["contract", "deal", "order win", "partnership", "agreement", "multi-year", "client win"],
+    "M_AND_A": ["acquisition", "acquires", "merger", "stake purchase", "buyout", "divestment"],
+    "DIVIDENDS_BUYBACKS": ["dividend", "interim dividend", "buyback", "bonus share", "payout"],
+    "MANAGEMENT": ["ceo", "cfo", "resigns", "appoints", "leadership", "board of directors", "managing director"],
+}
+
+# Public RSS feeds for Indian financial news
+DEFAULT_RSS_FEEDS: Dict[str, str] = {
+    "Economic Times - Tech": "https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms",
+    "Economic Times - Markets": "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
+    "Livemint - Companies": "https://www.livemint.com/rss/companies",
+    "Livemint - Technology": "https://www.livemint.com/rss/technology",
+}
+
 DEFAULT_BENCHMARK = "^CNXIT"  # NIFTY IT benchmark index
 
 
@@ -41,10 +69,17 @@ class Settings:
     environment: str = os.getenv("ENVIRONMENT", "development")
     log_level: str = os.getenv("LOG_LEVEL", "INFO").upper()
 
+    # Ingestion network parameters
+    request_timeout_seconds: int = int(os.getenv("REQUEST_TIMEOUT_SECONDS", "15"))
+    max_retries: int = int(os.getenv("MAX_RETRIES", "3"))
+    backoff_factor: float = float(os.getenv("BACKOFF_FACTOR", "1.5"))
+
     # Base paths
     project_root: Path = PROJECT_ROOT
     data_dir: Path = PROJECT_ROOT / "data"
     raw_data_dir: Path = PROJECT_ROOT / "data" / "raw"
+    raw_market_dir: Path = PROJECT_ROOT / "data" / "raw" / "market_data"
+    raw_news_dir: Path = PROJECT_ROOT / "data" / "raw" / "news"
     processed_data_dir: Path = PROJECT_ROOT / "data" / "processed"
     logs_dir: Path = PROJECT_ROOT / "logs"
 
@@ -60,10 +95,25 @@ class Settings:
     companies: Dict[str, str] = field(
         default_factory=lambda: DEFAULT_COMPANIES.copy()
     )
+    company_aliases: Dict[str, List[str]] = field(
+        default_factory=lambda: COMPANY_ALIASES.copy()
+    )
+    event_keywords: Dict[str, List[str]] = field(
+        default_factory=lambda: EVENT_KEYWORDS.copy()
+    )
+    rss_feeds: Dict[str, str] = field(
+        default_factory=lambda: DEFAULT_RSS_FEEDS.copy()
+    )
 
     def ensure_directories(self) -> None:
         """Create necessary project runtime directories if they do not exist."""
-        for path in (self.raw_data_dir, self.processed_data_dir, self.logs_dir):
+        for path in (
+            self.raw_data_dir,
+            self.raw_market_dir,
+            self.raw_news_dir,
+            self.processed_data_dir,
+            self.logs_dir,
+        ):
             path.mkdir(parents=True, exist_ok=True)
 
 

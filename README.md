@@ -12,10 +12,10 @@ MarketPulse is an end-to-end financial data engineering, analytics, and event-st
 DATA SOURCES (APIs & RSS Feeds)
     │
     ▼
-DATA INGESTION
+DATA INGESTION (Module 2: Market & News Ingestion)
     │
     ▼
-BRONZE LAYER (Raw JSON / Unaltered)
+BRONZE LAYER (Raw JSON / Unaltered Landing Storage)
     │
     ▼
 SILVER LAYER (Cleaned & Validated Parquet)
@@ -44,40 +44,52 @@ FINANCIAL ANALYTICS      MACHINE LEARNING
 
 MarketPulse initially tracks key Indian IT giants and the sector benchmark:
 
-| Company | NSE Symbol |
-|---|---|
-| Infosys Limited | `INFY` |
-| Tata Consultancy Services Limited | `TCS` |
-| Wipro Limited | `WIPRO` |
-| HCL Technologies Limited | `HCLTECH` |
-| Tech Mahindra Limited | `TECHM` |
-| LTIMindtree Limited | `LTIM` |
-| Persistent Systems Limited | `PERSISTENT` |
-| **Benchmark**: NIFTY IT Index | `^CNXIT` |
+| Company | NSE Symbol | Sector |
+|---|---|---|
+| Infosys Limited | `INFY` | Information Technology |
+| Tata Consultancy Services Limited | `TCS` | Information Technology |
+| Wipro Limited | `WIPRO` | Information Technology |
+| HCL Technologies Limited | `HCLTECH` | Information Technology |
+| Tech Mahindra Limited | `TECHM` | Information Technology |
+| LTIMindtree Limited | `LTIM` | Information Technology |
+| Persistent Systems Limited | `PERSISTENT` | Information Technology |
+| **Benchmark**: NIFTY IT Index | `^CNXIT` | Sector Benchmark |
 
 ---
 
-## Project Structure (Module 1 Foundation)
+## Project Structure
 
 ```text
 marketpulse/
 ├── src/
 │   └── marketpulse/
 │       ├── __init__.py        # Package version and metadata
-│       ├── config.py          # Centralized configuration, environment variables, and logging
-│       └── main.py            # CLI entry point and bootstrap check
+│       ├── config.py          # Centralized configuration, RSS feeds, company mappings & logging
+│       ├── main.py            # CLI entry point, system check & ingestion triggers
+│       └── ingestion/         # [Module 2] Data Ingestion Engine
+│           ├── __init__.py    # Ingestion exports
+│           ├── base.py        # BaseCollector, CollectorResult envelope & Bronze writer
+│           ├── market_data.py # OHLCV prices collector (live + deterministic fallback)
+│           ├── news_data.py   # RSS news collector, SHA-256 deduplication & entity tagging
+│           └── ingestion_runner.py # Pipeline coordinator & audit logging
+│
 ├── tests/
 │   ├── __init__.py            # Test package root
-│   └── test_config.py         # Unit tests for settings, paths, and logging
+│   ├── test_config.py         # Unit tests for settings, paths, and logging
+│   └── test_ingestion.py      # Unit tests for collectors, parsing, deduplication, and Bronze layer
+│
 ├── data/
-│   ├── raw/                   # Raw data ingestion lake (Bronze layer)
+│   ├── raw/                   # Raw landing area (Bronze layer, ignored by Git)
+│   │   ├── market_data/       # Raw JSON payloads: market_data_<timestamp>_<id>.json
+│   │   └── news/              # Raw JSON payloads: news_data_<timestamp>_<id>.json
 │   └── processed/             # Cleaned datasets (Silver/Gold layers)
+│
 ├── docs/                      # Technical documentation and architecture designs
 ├── logs/                      # Application runtime logs (marketpulse.log)
 ├── .env.example               # Template environment configuration
 ├── .gitignore                 # Git ignore rules (secrets, venvs, data, logs)
-├── README.md                  # Project documentation
-└── requirements.txt           # Core project dependencies
+├── README.md                  # Comprehensive project documentation
+└── requirements.txt           # Project dependencies
 ```
 
 ---
@@ -114,16 +126,35 @@ Copy-Item .env.example .env
 cp .env.example .env
 ```
 
-### 5. Run the Application
-Execute the bootstrap check from the project root:
+### 5. Check System Readiness
 ```bash
-# Ensure PYTHONPATH includes src
 $env:PYTHONPATH="src"
 python src/marketpulse/main.py
 ```
 
-### 6. Run Automated Tests
+### 6. Run Automated Ingestion Pipelines
+
+Trigger the ingestion collectors directly via the CLI:
+
+```bash
+# Ingest both market data (last 5 trading days) and latest financial news
+$env:PYTHONPATH="src"
+python src/marketpulse/main.py --ingest --period 5d
+
+# Ingest only news from RSS feeds
+python src/marketpulse/main.py --ingest --source news
+
+# Ingest only market data for the last month
+python src/marketpulse/main.py --ingest --source market --period 1mo
+
+# Ingest news matching ONLY tracked Indian IT stocks
+python src/marketpulse/main.py --ingest --source news --only-tracked
+```
+
+All raw collected payloads are automatically archived into the **Bronze Layer** (`data/raw/market_data/` and `data/raw/news/`) with ISO 8601 timestamps and run IDs.
+
+### 7. Run Automated Tests
 ```bash
 $env:PYTHONPATH="src"
-pytest
+pytest -v
 ```
