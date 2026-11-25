@@ -1,0 +1,46 @@
+# Virtual Environment
+.venv/
+env/
+venv/
+ENV/
+
+# IDE Configuration
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment Variables & Secrets (CRITICAL: Never commit secrets)
+.env
+*.local.env
+
+# Data files (do not commit raw or processed datasets to Git)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/bronze/*
+!data/bronze/.gitkeep
+data/silver/*
+!data/silver/.gitkeep
+data/gold/*
+!data/gold/.gitkeep
+
+# Logs
+logs/*
+!logs/.gitkeep
+
+# Distribution / Packaging
+build/
+dist/
+*.egg-info/
