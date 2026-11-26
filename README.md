@@ -20,12 +20,19 @@ BRONZE LAYER (Module 3: Raw Landing JSON Lake)
     └── data/raw/news/        (or data/bronze/news/)
     │
     ▼
-SILVER LAYER (Module 3: Cleaned Partitioned Parquet Lake)
+DATA PROCESSING & VALIDATION (Module 4: Cleaning, Validation & Quarantine)
+    ├── Financial Validation Rules (High >= Low, High >= Open/Close, Positive Prices)
+    ├── Text Cleaning & Canonical Entity Normalization
+    ├── Statistical Outlier Detection (Z-Score & IQR)
+    └── data/quarantine/ (Isolated invalid records with audit trails)
+    │
+    ▼
+SILVER LAYER (Module 3 & 4: Certified Partitioned Parquet Lake)
     ├── data/silver/stock_prices/year=YYYY/month=MM/
     └── data/silver/news_articles/year=YYYY/month=MM/
     │
     ▼
-GOLD LAYER (Module 3: Analytics-Ready Parquet Lake)
+GOLD LAYER (Module 3 & 4: Analytics-Ready Parquet Lake)
     ├── data/gold/daily_returns/daily_returns.parquet
     └── data/gold/company_metrics/company_metrics.parquet
     │
@@ -71,27 +78,38 @@ marketpulse/
 │   └── marketpulse/
 │       ├── __init__.py        # Package version and metadata
 │       ├── config.py          # Centralized configuration, Medallion paths & logging
-│       ├── main.py            # CLI entry point, ingestion & data lake triggers
+│       ├── main.py            # CLI entry point, ingestion, lake & processing triggers
 │       ├── ingestion/         # [Module 2] Data Ingestion Engine
 │       │   ├── __init__.py    # Ingestion exports
 │       │   ├── base.py        # BaseCollector, CollectorResult envelope & Bronze writer
 │       │   ├── market_data.py # OHLCV prices collector (live + deterministic fallback)
 │       │   ├── news_data.py   # RSS news collector, SHA-256 deduplication & entity tagging
 │       │   └── ingestion_runner.py # Ingestion pipeline coordinator & audit logging
-│       └── storage/           # [Module 3] Medallion Data Lake Engine
-│           ├── __init__.py    # Storage exports
-│           └── data_lake.py   # DataLake manager (Bronze -> Silver -> Gold promotion & validation)
+│       ├── storage/           # [Module 3] Medallion Data Lake Engine
+│       │   ├── __init__.py    # Storage exports
+│       │   └── data_lake.py   # DataLake manager (Bronze -> Silver -> Gold promotion & validation)
+│       └── processing/        # [Module 4] Data Cleaning & Transformation Engine
+│           ├── __init__.py    # Processing exports
+│           ├── cleaning.py    # Text, date, timestamp, and company entity normalization
+│           ├── validation.py  # Financial integrity rules, fatal constraints vs non-fatal anomalies
+│           ├── quarantine.py  # Rejected record quarantine manager and audit reports
+│           ├── enrichment.py  # Return metrics, spreads, Z-score and IQR outlier detection
+│           └── processing_pipeline.py # End-to-end cleaning, validation, and Silver generation
 │
 ├── tests/
 │   ├── __init__.py            # Test package root
 │   ├── test_config.py         # Unit tests for settings, paths, and logging
 │   ├── test_ingestion.py      # Unit tests for collectors, parsing, and deduplication
-│   └── test_storage.py        # Unit tests for Bronze/Silver/Gold Parquet transformations & validation
+│   ├── test_storage.py        # Unit tests for Parquet transformations & validation
+│   └── test_processing.py     # Unit tests for cleaning, rules, quarantine, and enrichment
 │
 ├── data/
 │   ├── raw/ (or bronze/)      # Raw Bronze landing area (unaltered JSON)
 │   │   ├── market_data/       # Raw JSON payloads: market_data_<timestamp>_<id>.json
 │   │   └── news/              # Raw JSON payloads: news_data_<timestamp>_<id>.json
+│   ├── quarantine/            # Rejected records audit store
+│   │   ├── market_data/       # Corrupt market payloads with violation reasons
+│   │   └── news/              # Corrupt news payloads with violation reasons
 │   ├── silver/                # Cleaned, strongly typed Parquet datasets
 │   │   ├── stock_prices/      # Partitioned by year=YYYY/month=MM/
 │   │   └── news_articles/     # Partitioned by year=YYYY/month=MM/
@@ -154,21 +172,29 @@ $env:PYTHONPATH="src"
 python src/marketpulse/main.py --ingest --period 5d
 ```
 
-### 7. Run Medallion Data Lake Promotion (Module 3)
-Promote raw Bronze landing JSON into partitioned Silver Parquet and Gold analytics tables:
+### 7. Run Data Cleaning, Validation & Enrichment (Module 4)
+Executes the transformation pipeline: cleans text, enforces financial rules, routes corrupt records to quarantine, enriches returns/spreads, and updates Silver and Gold Parquet layers:
 ```bash
 $env:PYTHONPATH="src"
-python src/marketpulse/main.py --lake-promote
+python src/marketpulse/main.py --process
 ```
 
-### 8. Inspect & Validate Data Lake Health (Module 3)
+### 8. View Quarantine Audit Stats (Module 4)
+Inspect records rejected by fatal validation rules:
+```bash
+$env:PYTHONPATH="src"
+python src/marketpulse/main.py --quarantine-stats
+```
+
+### 9. Inspect & Validate Data Lake Health (Module 3)
 Audit file counts, record counts, and partition structures across all tiers:
 ```bash
 $env:PYTHONPATH="src"
 python src/marketpulse/main.py --lake-validate
 ```
 
-### 9. Run Automated Tests
+### 10. Run Automated Tests
+Execute the complete test suite (23 unit tests):
 ```bash
 $env:PYTHONPATH="src"
 pytest -v

@@ -2,7 +2,8 @@
 Main entry point for MarketPulse.
 
 Provides CLI commands for system health check, configuration inspection,
-triggering data ingestion pipelines, and managing the Medallion Data Lake.
+triggering data ingestion pipelines, managing the Medallion Data Lake,
+and executing data cleaning, validation, and quarantine pipelines.
 """
 
 import argparse
@@ -11,6 +12,8 @@ import sys
 from marketpulse.config import settings, setup_logging
 from marketpulse.ingestion.ingestion_runner import IngestionRunner
 from marketpulse.storage.data_lake import DataLake
+from marketpulse.processing.processing_pipeline import ProcessingPipeline
+from marketpulse.processing.quarantine import QuarantineManager
 
 
 def bootstrap() -> int:
@@ -37,6 +40,7 @@ def bootstrap() -> int:
     logger.info(f"Silver News Dir:   {settings.silver_news_dir}")
     logger.info(f"Gold Returns Dir:  {settings.gold_returns_dir}")
     logger.info(f"Gold Metrics Dir:  {settings.gold_metrics_dir}")
+    logger.info(f"Quarantine Dir:    {settings.quarantine_dir}")
     logger.info(f"Logs Dir:          {settings.logs_dir}")
     logger.info(f"Benchmark Symbol:  {settings.benchmark_symbol}")
     logger.info(f"Tracked Stocks ({len(settings.tracked_symbols)}): {', '.join(settings.tracked_symbols)}")
@@ -111,6 +115,24 @@ def run_lake_validation() -> int:
     return 0 if report.is_healthy else 1
 
 
+def run_processing() -> int:
+    """Executes data cleaning, validation, quarantine, and enrichment pipeline."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    pipeline = ProcessingPipeline()
+    summary = pipeline.run_on_bronze_lake()
+    print(json.dumps(summary.to_dict(), indent=2))
+    return 0
+
+
+def run_quarantine_stats() -> int:
+    """Inspects and prints quarantine metrics."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    qm = QuarantineManager()
+    stats = qm.get_quarantine_stats()
+    print(json.dumps(stats, indent=2))
+    return 0
+
+
 def main() -> None:
     """CLI execution entrypoint with argument parsing."""
     parser = argparse.ArgumentParser(
@@ -147,6 +169,16 @@ def main() -> None:
         action="store_true",
         help="Inspect and validate health and integrity across data lake tiers.",
     )
+    parser.add_argument(
+        "--process",
+        action="store_true",
+        help="Execute data cleaning, validation, quarantine, and enrichment pipeline.",
+    )
+    parser.add_argument(
+        "--quarantine-stats",
+        action="store_true",
+        help="View statistics on quarantined records rejected by validation rules.",
+    )
 
     args = parser.parse_args()
 
@@ -160,6 +192,10 @@ def main() -> None:
         exit_code = run_lake_promotion()
     elif args.lake_validate:
         exit_code = run_lake_validation()
+    elif args.process:
+        exit_code = run_processing()
+    elif args.quarantine_stats:
+        exit_code = run_quarantine_stats()
     else:
         exit_code = bootstrap()
 

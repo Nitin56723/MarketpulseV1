@@ -96,6 +96,11 @@ class Settings:
     gold_returns_dir: Path = PROJECT_ROOT / "data" / "gold" / "daily_returns"
     gold_metrics_dir: Path = PROJECT_ROOT / "data" / "gold" / "company_metrics"
 
+    # Quarantine Paths (Module 4)
+    quarantine_dir: Path = PROJECT_ROOT / "data" / "quarantine"
+    quarantine_market_dir: Path = PROJECT_ROOT / "data" / "quarantine" / "market_data"
+    quarantine_news_dir: Path = PROJECT_ROOT / "data" / "quarantine" / "news"
+
     # Market assets
     benchmark_symbol: str = os.getenv("BENCHMARK_SYMBOL", DEFAULT_BENCHMARK)
     tracked_symbols: List[str] = field(
@@ -133,6 +138,9 @@ class Settings:
             self.gold_dir,
             self.gold_returns_dir,
             self.gold_metrics_dir,
+            self.quarantine_dir,
+            self.quarantine_market_dir,
+            self.quarantine_news_dir,
             self.processed_data_dir,
             self.logs_dir,
         ):
