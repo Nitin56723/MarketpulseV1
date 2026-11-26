@@ -83,6 +83,19 @@ class Settings:
     processed_data_dir: Path = PROJECT_ROOT / "data" / "processed"
     logs_dir: Path = PROJECT_ROOT / "logs"
 
+    # Medallion Data Lake Paths (Module 3)
+    bronze_dir: Path = PROJECT_ROOT / "data" / "bronze"
+    bronze_market_dir: Path = PROJECT_ROOT / "data" / "bronze" / "market_data"
+    bronze_news_dir: Path = PROJECT_ROOT / "data" / "bronze" / "news"
+
+    silver_dir: Path = PROJECT_ROOT / "data" / "silver"
+    silver_market_dir: Path = PROJECT_ROOT / "data" / "silver" / "stock_prices"
+    silver_news_dir: Path = PROJECT_ROOT / "data" / "silver" / "news_articles"
+
+    gold_dir: Path = PROJECT_ROOT / "data" / "gold"
+    gold_returns_dir: Path = PROJECT_ROOT / "data" / "gold" / "daily_returns"
+    gold_metrics_dir: Path = PROJECT_ROOT / "data" / "gold" / "company_metrics"
+
     # Market assets
     benchmark_symbol: str = os.getenv("BENCHMARK_SYMBOL", DEFAULT_BENCHMARK)
     tracked_symbols: List[str] = field(
@@ -111,6 +124,15 @@ class Settings:
             self.raw_data_dir,
             self.raw_market_dir,
             self.raw_news_dir,
+            self.bronze_dir,
+            self.bronze_market_dir,
+            self.bronze_news_dir,
+            self.silver_dir,
+            self.silver_market_dir,
+            self.silver_news_dir,
+            self.gold_dir,
+            self.gold_returns_dir,
+            self.gold_metrics_dir,
             self.processed_data_dir,
             self.logs_dir,
         ):
@@ -139,7 +161,6 @@ def setup_logging(
     logger = logging.getLogger("marketpulse")
     logger.setLevel(numeric_level)
 
-    # Avoid duplicate handlers if setup_logging is invoked multiple times
     if logger.hasHandlers():
         logger.handlers.clear()
 

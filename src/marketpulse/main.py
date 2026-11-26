@@ -2,13 +2,15 @@
 Main entry point for MarketPulse.
 
 Provides CLI commands for system health check, configuration inspection,
-and triggering data ingestion pipelines.
+triggering data ingestion pipelines, and managing the Medallion Data Lake.
 """
 
 import argparse
+import json
 import sys
 from marketpulse.config import settings, setup_logging
 from marketpulse.ingestion.ingestion_runner import IngestionRunner
+from marketpulse.storage.data_lake import DataLake
 
 
 def bootstrap() -> int:
@@ -29,10 +31,12 @@ def bootstrap() -> int:
     logger.info("=" * 60)
     logger.info(f"Environment:       {settings.environment}")
     logger.info(f"Project Root:      {settings.project_root}")
-    logger.info(f"Raw Data Dir:      {settings.raw_data_dir}")
-    logger.info(f"Raw Market Dir:    {settings.raw_market_dir}")
-    logger.info(f"Raw News Dir:      {settings.raw_news_dir}")
-    logger.info(f"Processed Data:    {settings.processed_data_dir}")
+    logger.info(f"Bronze Market Dir: {settings.bronze_market_dir}")
+    logger.info(f"Bronze News Dir:   {settings.bronze_news_dir}")
+    logger.info(f"Silver Market Dir: {settings.silver_market_dir}")
+    logger.info(f"Silver News Dir:   {settings.silver_news_dir}")
+    logger.info(f"Gold Returns Dir:  {settings.gold_returns_dir}")
+    logger.info(f"Gold Metrics Dir:  {settings.gold_metrics_dir}")
     logger.info(f"Logs Dir:          {settings.logs_dir}")
     logger.info(f"Benchmark Symbol:  {settings.benchmark_symbol}")
     logger.info(f"Tracked Stocks ({len(settings.tracked_symbols)}): {', '.join(settings.tracked_symbols)}")
@@ -74,6 +78,39 @@ def run_ingestion(source: str, period: str, only_tracked: bool) -> int:
         return 0 if summary.overall_status != "FAILED" else 1
 
 
+def run_lake_promotion() -> int:
+    """Promotes Bronze raw records to Silver Parquet and Gold analytics layers."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    lake = DataLake()
+
+    print("Promoting Bronze -> Silver Market Data...")
+    sm_count = lake.promote_bronze_to_silver_market()
+    print(f"  Silver Market Records: {sm_count}")
+
+    print("Promoting Bronze -> Silver News Articles...")
+    sn_count = lake.promote_bronze_to_silver_news()
+    print(f"  Silver News Records:   {sn_count}")
+
+    print("Building Gold Daily Returns...")
+    gr_count = lake.build_gold_daily_returns()
+    print(f"  Gold Daily Returns:    {gr_count}")
+
+    print("Building Gold Company Metrics...")
+    gm_count = lake.build_gold_company_metrics()
+    print(f"  Gold Company Metrics:  {gm_count}")
+
+    return 0
+
+
+def run_lake_validation() -> int:
+    """Validates data lake health and reports summary."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    lake = DataLake()
+    report = lake.validate_lake()
+    print(json.dumps(report.to_dict(), indent=2))
+    return 0 if report.is_healthy else 1
+
+
 def main() -> None:
     """CLI execution entrypoint with argument parsing."""
     parser = argparse.ArgumentParser(
@@ -100,6 +137,16 @@ def main() -> None:
         action="store_true",
         help="Filter news articles to only those explicitly mentioning tracked IT companies.",
     )
+    parser.add_argument(
+        "--lake-promote",
+        action="store_true",
+        help="Promote Bronze raw landing data to Silver and Gold Parquet layers.",
+    )
+    parser.add_argument(
+        "--lake-validate",
+        action="store_true",
+        help="Inspect and validate health and integrity across data lake tiers.",
+    )
 
     args = parser.parse_args()
 
@@ -109,6 +156,10 @@ def main() -> None:
             period=args.period,
             only_tracked=args.only_tracked,
         )
+    elif args.lake_promote:
+        exit_code = run_lake_promotion()
+    elif args.lake_validate:
+        exit_code = run_lake_validation()
     else:
         exit_code = bootstrap()
 

@@ -15,13 +15,19 @@ DATA SOURCES (APIs & RSS Feeds)
 DATA INGESTION (Module 2: Market & News Ingestion)
     │
     ▼
-BRONZE LAYER (Raw JSON / Unaltered Landing Storage)
+BRONZE LAYER (Module 3: Raw Landing JSON Lake)
+    ├── data/raw/market_data/ (or data/bronze/market_data/)
+    └── data/raw/news/        (or data/bronze/news/)
     │
     ▼
-SILVER LAYER (Cleaned & Validated Parquet)
+SILVER LAYER (Module 3: Cleaned Partitioned Parquet Lake)
+    ├── data/silver/stock_prices/year=YYYY/month=MM/
+    └── data/silver/news_articles/year=YYYY/month=MM/
     │
     ▼
-GOLD LAYER (Analytics-Ready Parquet)
+GOLD LAYER (Module 3: Analytics-Ready Parquet Lake)
+    ├── data/gold/daily_returns/daily_returns.parquet
+    └── data/gold/company_metrics/company_metrics.parquet
     │
     ▼
 POSTGRESQL DATA WAREHOUSE (Star Schema)
@@ -64,32 +70,41 @@ marketpulse/
 ├── src/
 │   └── marketpulse/
 │       ├── __init__.py        # Package version and metadata
-│       ├── config.py          # Centralized configuration, RSS feeds, company mappings & logging
-│       ├── main.py            # CLI entry point, system check & ingestion triggers
-│       └── ingestion/         # [Module 2] Data Ingestion Engine
-│           ├── __init__.py    # Ingestion exports
-│           ├── base.py        # BaseCollector, CollectorResult envelope & Bronze writer
-│           ├── market_data.py # OHLCV prices collector (live + deterministic fallback)
-│           ├── news_data.py   # RSS news collector, SHA-256 deduplication & entity tagging
-│           └── ingestion_runner.py # Pipeline coordinator & audit logging
+│       ├── config.py          # Centralized configuration, Medallion paths & logging
+│       ├── main.py            # CLI entry point, ingestion & data lake triggers
+│       ├── ingestion/         # [Module 2] Data Ingestion Engine
+│       │   ├── __init__.py    # Ingestion exports
+│       │   ├── base.py        # BaseCollector, CollectorResult envelope & Bronze writer
+│       │   ├── market_data.py # OHLCV prices collector (live + deterministic fallback)
+│       │   ├── news_data.py   # RSS news collector, SHA-256 deduplication & entity tagging
+│       │   └── ingestion_runner.py # Ingestion pipeline coordinator & audit logging
+│       └── storage/           # [Module 3] Medallion Data Lake Engine
+│           ├── __init__.py    # Storage exports
+│           └── data_lake.py   # DataLake manager (Bronze -> Silver -> Gold promotion & validation)
 │
 ├── tests/
 │   ├── __init__.py            # Test package root
 │   ├── test_config.py         # Unit tests for settings, paths, and logging
-│   └── test_ingestion.py      # Unit tests for collectors, parsing, deduplication, and Bronze layer
+│   ├── test_ingestion.py      # Unit tests for collectors, parsing, and deduplication
+│   └── test_storage.py        # Unit tests for Bronze/Silver/Gold Parquet transformations & validation
 │
 ├── data/
-│   ├── raw/                   # Raw landing area (Bronze layer, ignored by Git)
+│   ├── raw/ (or bronze/)      # Raw Bronze landing area (unaltered JSON)
 │   │   ├── market_data/       # Raw JSON payloads: market_data_<timestamp>_<id>.json
 │   │   └── news/              # Raw JSON payloads: news_data_<timestamp>_<id>.json
-│   └── processed/             # Cleaned datasets (Silver/Gold layers)
+│   ├── silver/                # Cleaned, strongly typed Parquet datasets
+│   │   ├── stock_prices/      # Partitioned by year=YYYY/month=MM/
+│   │   └── news_articles/     # Partitioned by year=YYYY/month=MM/
+│   └── gold/                  # Analytics-ready Parquet datasets
+│       ├── daily_returns/     # Daily pct return, log return, 5d volatility, volume MA
+│       └── company_metrics/   # Aggregated company news volume & event distribution
 │
 ├── docs/                      # Technical documentation and architecture designs
 ├── logs/                      # Application runtime logs (marketpulse.log)
 ├── .env.example               # Template environment configuration
 ├── .gitignore                 # Git ignore rules (secrets, venvs, data, logs)
 ├── README.md                  # Comprehensive project documentation
-└── requirements.txt           # Project dependencies
+└── requirements.txt           # Project dependencies (requests, yfinance, feedparser, pyarrow)
 ```
 
 ---
@@ -132,28 +147,28 @@ $env:PYTHONPATH="src"
 python src/marketpulse/main.py
 ```
 
-### 6. Run Automated Ingestion Pipelines
-
-Trigger the ingestion collectors directly via the CLI:
-
+### 6. Run Automated Ingestion Pipelines (Module 2)
 ```bash
-# Ingest both market data (last 5 trading days) and latest financial news
+# Ingest both market prices and latest financial news into Bronze layer
 $env:PYTHONPATH="src"
 python src/marketpulse/main.py --ingest --period 5d
-
-# Ingest only news from RSS feeds
-python src/marketpulse/main.py --ingest --source news
-
-# Ingest only market data for the last month
-python src/marketpulse/main.py --ingest --source market --period 1mo
-
-# Ingest news matching ONLY tracked Indian IT stocks
-python src/marketpulse/main.py --ingest --source news --only-tracked
 ```
 
-All raw collected payloads are automatically archived into the **Bronze Layer** (`data/raw/market_data/` and `data/raw/news/`) with ISO 8601 timestamps and run IDs.
+### 7. Run Medallion Data Lake Promotion (Module 3)
+Promote raw Bronze landing JSON into partitioned Silver Parquet and Gold analytics tables:
+```bash
+$env:PYTHONPATH="src"
+python src/marketpulse/main.py --lake-promote
+```
 
-### 7. Run Automated Tests
+### 8. Inspect & Validate Data Lake Health (Module 3)
+Audit file counts, record counts, and partition structures across all tiers:
+```bash
+$env:PYTHONPATH="src"
+python src/marketpulse/main.py --lake-validate
+```
+
+### 9. Run Automated Tests
 ```bash
 $env:PYTHONPATH="src"
 pytest -v
