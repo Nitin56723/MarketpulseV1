@@ -22,6 +22,7 @@ from marketpulse.warehouse.schema import create_tables
 from marketpulse.warehouse.loaders import WarehouseLoader
 from marketpulse.warehouse.queries import WarehouseQueries
 from marketpulse.orchestration.pipeline import MarketPulsePipeline
+from marketpulse.analytics.service import AnalyticsService
 
 
 def bootstrap() -> int:
@@ -219,6 +220,58 @@ def run_orchestrated_pipeline(stages: list[str] | None = None, fail_fast: bool =
     return 0 if result.status.value == "SUCCESS" else 1
 
 
+def run_analytics() -> int:
+    """Executes financial event study engine and displays abnormal return metrics."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    service = AnalyticsService(settings=settings)
+
+    print("Running Financial Event Study across warehouse corporate announcements...")
+    results = service.run_event_studies(persist=True)
+
+    if not results:
+        print("No corporate events found in warehouse to analyze.")
+        return 0
+
+    print("\n" + "=" * 80)
+    print("FINANCIAL EVENT STUDY RESULTS (Abnormal Returns & Cumulative AR)")
+    print("=" * 80)
+    print(f"{'Symbol':<6} {'Event Date':<11} {'Category':<14} {'AR (T_0)':<10} {'CAR [-2,+2]':<13} {'t-stat':<8} {'p-val':<8} {'Sig?'}")
+    print("-" * 80)
+    for r in results:
+        ar_str = f"{r.abnormal_return_t_0:+.4f}" if r.abnormal_return_t_0 is not None else "N/A"
+        car_str = f"{r.car_full_window:+.4f}" if r.car_full_window is not None else "N/A"
+        t_str = f"{r.t_statistic:+.2f}" if r.t_statistic is not None else "N/A"
+        p_str = f"{r.p_value:.4f}" if r.p_value is not None else "N/A"
+        sig_str = "YES (p<0.05)" if r.is_statistically_significant else "No"
+        print(f"{r.symbol:<6} {r.event_date:<11} {r.event_category:<14} {ar_str:<10} {car_str:<13} {t_str:<8} {p_str:<8} {sig_str}")
+    print("=" * 80)
+    print(f"Persisted {len(results)} analyzed events into fact_event_reactions.")
+    return 0
+
+
+def run_company_betas() -> int:
+    """Estimates and displays CAPM Betas and Alphas against NIFTY IT (^CNXIT)."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    service = AnalyticsService(settings=settings)
+
+    print("Calibrating Market Model (OLS) against NIFTY IT Benchmark (^CNXIT)...")
+    betas = service.calculate_all_betas()
+
+    if not betas:
+        print("No price data available to calibrate company betas.")
+        return 0
+
+    print("\n" + "=" * 75)
+    print("INDIAN IT STOCKS — MARKET MODEL SENSITIVITY (Benchmark: ^CNXIT)")
+    print("=" * 75)
+    print(f"{'Symbol':<10} {'Company Name':<26} {'Beta':<8} {'Alpha':<10} {'R^2':<8} {'Ann. Vol':<10}")
+    print("-" * 75)
+    for b in betas:
+        print(f"{b.symbol:<10} {b.company_name:<26} {b.beta:6.3f}   {b.alpha:+8.5f}   {b.r_squared:5.3f}   {b.annualized_volatility:6.2%}")
+    print("=" * 75)
+    return 0
+
+
 def main() -> None:
     """CLI execution entrypoint with argument parsing."""
     parser = argparse.ArgumentParser(
@@ -288,14 +341,28 @@ def main() -> None:
     parser.add_argument(
         "--pipeline-stages",
         nargs="+",
-        choices=["ingest", "process", "storage", "warehouse", "audit"],
+        choices=["ingest", "process", "storage", "warehouse", "analytics", "audit"],
         default=None,
         help="Select specific pipeline stages to execute (default: all stages in DAG sequence).",
+    )
+    parser.add_argument(
+        "--run-analytics",
+        action="store_true",
+        help="Execute Financial Event Study engine (AR, CAR, t-test) and persist to warehouse.",
+    )
+    parser.add_argument(
+        "--company-betas",
+        action="store_true",
+        help="Estimate Market Model (OLS) Alpha, Beta, and Volatility against NIFTY IT (^CNXIT).",
     )
 
     args = parser.parse_args()
 
-    if args.run_pipeline:
+    if args.run_analytics:
+        exit_code = run_analytics()
+    elif args.company_betas:
+        exit_code = run_company_betas()
+    elif args.run_pipeline:
         exit_code = run_orchestrated_pipeline(
             stages=args.pipeline_stages,
         )

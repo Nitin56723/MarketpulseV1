@@ -31,7 +31,7 @@ class MarketPulsePipeline:
     and execution telemetry recording.
     """
 
-    DEFAULT_STAGES = ["ingest", "process", "storage", "warehouse", "audit"]
+    DEFAULT_STAGES = ["ingest", "process", "storage", "warehouse", "analytics", "audit"]
 
     def __init__(
         self,
@@ -138,8 +138,27 @@ class MarketPulsePipeline:
             "events_derived": events_loaded,
         }
 
+    def _execute_analytics(self, run_id: str) -> Dict[str, Any]:
+        """Stage 5: Calibrate Market Model (Beta/Alpha) and compute Event Studies."""
+        logger.info("Executing Financial Analytics & Event Studies Stage...")
+        from marketpulse.analytics.service import AnalyticsService
+
+        service = AnalyticsService(settings=self.settings, db_manager=self.db)
+        betas = service.calculate_all_betas()
+        event_results = service.run_event_studies(persist=True)
+
+        sig_count = sum(1 for e in event_results if e.is_statistically_significant)
+        total = len(betas) + len(event_results)
+
+        return {
+            "records_processed": total,
+            "betas_calculated": len(betas),
+            "events_analyzed": len(event_results),
+            "statistically_significant_events": sig_count,
+        }
+
     def _execute_audit(self, run_id: str) -> Dict[str, Any]:
-        """Stage 5: Verify Data Lake and Warehouse data integrity."""
+        """Stage 6: Verify Data Lake and Warehouse data integrity."""
         logger.info("Executing Quality Audit Stage...")
         lake_report = self.data_lake.validate_lake()
         table_counts = self.queries.get_warehouse_stats()
@@ -191,6 +210,7 @@ class MarketPulsePipeline:
             ("process", PipelineTask("process", lambda: self._execute_process(run_id), max_retries=1, initial_delay=0.5)),
             ("storage", PipelineTask("storage", lambda: self._execute_storage(run_id), max_retries=1, initial_delay=0.5)),
             ("warehouse", PipelineTask("warehouse", lambda: self._execute_warehouse(run_id), max_retries=1, initial_delay=0.5)),
+            ("analytics", PipelineTask("analytics", lambda: self._execute_analytics(run_id), max_retries=1, initial_delay=0.5)),
             ("audit", PipelineTask("audit", lambda: self._execute_audit(run_id), max_retries=1, initial_delay=0.5)),
         ]
 
