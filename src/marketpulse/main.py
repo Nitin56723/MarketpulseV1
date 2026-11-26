@@ -23,6 +23,8 @@ from marketpulse.warehouse.loaders import WarehouseLoader
 from marketpulse.warehouse.queries import WarehouseQueries
 from marketpulse.orchestration.pipeline import MarketPulsePipeline
 from marketpulse.analytics.service import AnalyticsService
+from marketpulse.ml.trainer import ModelTrainer
+from marketpulse.ml.predictor import ReturnPredictor
 
 
 def bootstrap() -> int:
@@ -272,6 +274,59 @@ def run_company_betas() -> int:
     return 0
 
 
+def run_model_training(bootstrap_scenarios: bool = False) -> int:
+    """Trains classification models to predict post-event return probabilities."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    trainer = ModelTrainer(settings=settings)
+
+    print("Extracting feature dataset and training ML return prediction models...")
+    summary = trainer.train_and_evaluate(bootstrap_scenarios=bootstrap_scenarios)
+
+    if summary.get("status") != "SUCCESS":
+        print(f"\nModel training notice: {summary.get('status')}")
+        print(summary.get("message", "Insufficient class diversity in live events."))
+        print("\nTip: Run with --bootstrap-scenarios to train and benchmark models immediately:")
+        print("     python -m marketpulse.main --train-models --bootstrap-scenarios")
+        return 0
+
+    print("\n" + "=" * 80)
+    print(f"MACHINE LEARNING MODEL BENCHMARK (Champion: {summary['champion_model'].upper()})")
+    print("=" * 80)
+    print(f"{'Model':<22} {'Accuracy':<10} {'Precision':<11} {'Recall':<9} {'F1-Score':<10} {'ROC-AUC':<9} {'Brier'}")
+    print("-" * 80)
+    for name, m in summary["comparison"].items():
+        print(f"{name:<22} {m['accuracy']:<10.3f} {m['precision']:<11.3f} {m['recall']:<9.3f} {m['f1']:<10.3f} {m['roc_auc']:<9.3f} {m['brier_score']:.3f}")
+    print("=" * 80)
+    print(f"Artifact persisted: {summary['model_path']}")
+    return 0
+
+
+def run_event_prediction(symbol: str, category: str, headline: str) -> int:
+    """Infers post-event return probability using the champion model."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    predictor = ReturnPredictor(settings=settings)
+
+    res = predictor.predict_probability(symbol=symbol, event_category=category, headline=headline)
+    if res.get("status") != "SUCCESS":
+        print(f"Prediction failed: {res.get('error')}")
+        return 1
+
+    print("\n" + "=" * 70)
+    print("EVENT RETURN PROBABILITY ESTIMATE")
+    print("=" * 70)
+    print(f"Symbol:               {res['symbol']}")
+    print(f"Category:             {res['event_category']}")
+    print(f"Headline:             {res['headline']}")
+    print(f"Sentiment Score:      {res['sentiment_score']:+.3f}")
+    print(f"Predicted Reaction:   {'POSITIVE (+)' if res['predicted_positive_reaction'] else 'FLAT / NEGATIVE (-)'}")
+    print(f"Return Probability:   {res['probability_positive_return']:.1%}")
+    print(f"Model Confidence:     {res['confidence']:.1%}")
+    print("-" * 70)
+    print(f"Disclaimer: {res['disclaimer']}")
+    print("=" * 70)
+    return 0
+
+
 def main() -> None:
     """CLI execution entrypoint with argument parsing."""
     parser = argparse.ArgumentParser(
@@ -355,10 +410,48 @@ def main() -> None:
         action="store_true",
         help="Estimate Market Model (OLS) Alpha, Beta, and Volatility against NIFTY IT (^CNXIT).",
     )
+    parser.add_argument(
+        "--train-models",
+        action="store_true",
+        help="Train ML classification models to estimate post-event return probabilities.",
+    )
+    parser.add_argument(
+        "--bootstrap-scenarios",
+        action="store_true",
+        help="Train models on calibrated financial event scenarios across tracked Indian IT stocks.",
+    )
+    parser.add_argument(
+        "--predict-event",
+        action="store_true",
+        help="Run inference to estimate return probability for a new corporate event.",
+    )
+    parser.add_argument(
+        "--event-symbol",
+        default="INFY",
+        help="Stock symbol for prediction (default: INFY).",
+    )
+    parser.add_argument(
+        "--event-category",
+        default="CONTRACTS",
+        help="Event category for prediction (e.g. CONTRACTS, EARNINGS, M_AND_A).",
+    )
+    parser.add_argument(
+        "--event-headline",
+        default="Company signs strategic multi-year cloud contract with record revenue boost",
+        help="Headline text for prediction.",
+    )
 
     args = parser.parse_args()
 
-    if args.run_analytics:
+    if args.train_models:
+        exit_code = run_model_training(bootstrap_scenarios=args.bootstrap_scenarios)
+    elif args.predict_event:
+        exit_code = run_event_prediction(
+            symbol=args.event_symbol,
+            category=args.event_category,
+            headline=args.event_headline,
+        )
+    elif args.run_analytics:
         exit_code = run_analytics()
     elif args.company_betas:
         exit_code = run_company_betas()

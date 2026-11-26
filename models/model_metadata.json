@@ -1,0 +1,147 @@
+{
+  "trained_at": "2026-11-26T17:01:52.781581+00:00",
+  "champion_model": "gradient_boosting",
+  "training_samples": 90,
+  "test_samples": 30,
+  "numerical_features": [
+    "sentiment_score",
+    "headline_word_count",
+    "pre_event_momentum",
+    "pre_event_volatility"
+  ],
+  "categorical_features": [
+    "symbol",
+    "event_category"
+  ],
+  "target": "target",
+  "metrics": {
+    "model_name": "gradient_boosting",
+    "sample_count": 30,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "roc_auc": 1.0,
+    "brier_score": 0.0,
+    "confusion_matrix": [
+      [
+        18,
+        0
+      ],
+      [
+        0,
+        12
+      ]
+    ],
+    "feature_importances": {
+      "num__sentiment_score": 0.4498,
+      "num__headline_word_count": 0.1494,
+      "cat__event_category_CONTRACTS": 0.1417,
+      "cat__event_category_EARNINGS": 0.1371,
+      "cat__event_category_MANAGEMENT": 0.1041,
+      "num__pre_event_momentum": 0.0179,
+      "num__pre_event_volatility": 0.0,
+      "cat__symbol_HCLTECH": 0.0,
+      "cat__symbol_INFY": 0.0,
+      "cat__symbol_LTIM": 0.0
+    }
+  },
+  "comparison": {
+    "logistic_regression": {
+      "model_name": "logistic_regression",
+      "sample_count": 30,
+      "accuracy": 0.9333,
+      "precision": 0.8571,
+      "recall": 1.0,
+      "f1": 0.9231,
+      "roc_auc": 0.9722,
+      "brier_score": 0.0678,
+      "confusion_matrix": [
+        [
+          16,
+          2
+        ],
+        [
+          0,
+          12
+        ]
+      ],
+      "feature_importances": {
+        "cat__event_category_EARNINGS": -2.2545,
+        "num__sentiment_score": 1.9417,
+        "cat__event_category_BUYBACK": 1.2463,
+        "cat__event_category_MANAGEMENT": -1.1369,
+        "cat__event_category_CONTRACTS": 1.1011,
+        "cat__event_category_M_AND_A": 0.8795,
+        "num__headline_word_count": 0.5969,
+        "cat__symbol_TCS": 0.5826,
+        "cat__symbol_WIPRO": -0.5197,
+        "cat__symbol_INFY": -0.2385
+      }
+    },
+    "random_forest": {
+      "model_name": "random_forest",
+      "sample_count": 30,
+      "accuracy": 0.9333,
+      "precision": 1.0,
+      "recall": 0.8333,
+      "f1": 0.9091,
+      "roc_auc": 1.0,
+      "brier_score": 0.0579,
+      "confusion_matrix": [
+        [
+          18,
+          0
+        ],
+        [
+          2,
+          10
+        ]
+      ],
+      "feature_importances": {
+        "num__sentiment_score": 0.2622,
+        "num__headline_word_count": 0.1492,
+        "cat__event_category_MANAGEMENT": 0.1135,
+        "cat__event_category_EARNINGS": 0.1074,
+        "num__pre_event_momentum": 0.0818,
+        "num__pre_event_volatility": 0.0795,
+        "cat__event_category_CONTRACTS": 0.0602,
+        "cat__event_category_BUYBACK": 0.0397,
+        "cat__event_category_DIVIDENDS": 0.0287,
+        "cat__event_category_M_AND_A": 0.0236
+      }
+    },
+    "gradient_boosting": {
+      "model_name": "gradient_boosting",
+      "sample_count": 30,
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "roc_auc": 1.0,
+      "brier_score": 0.0,
+      "confusion_matrix": [
+        [
+          18,
+          0
+        ],
+        [
+          0,
+          12
+        ]
+      ],
+      "feature_importances": {
+        "num__sentiment_score": 0.4498,
+        "num__headline_word_count": 0.1494,
+        "cat__event_category_CONTRACTS": 0.1417,
+        "cat__event_category_EARNINGS": 0.1371,
+        "cat__event_category_MANAGEMENT": 0.1041,
+        "num__pre_event_momentum": 0.0179,
+        "num__pre_event_volatility": 0.0,
+        "cat__symbol_HCLTECH": 0.0,
+        "cat__symbol_INFY": 0.0,
+        "cat__symbol_LTIM": 0.0
+      }
+    }
+  }
+}
