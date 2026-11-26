@@ -21,6 +21,7 @@ from marketpulse.warehouse.database import get_database_manager
 from marketpulse.warehouse.schema import create_tables
 from marketpulse.warehouse.loaders import WarehouseLoader
 from marketpulse.warehouse.queries import WarehouseQueries
+from marketpulse.orchestration.pipeline import MarketPulsePipeline
 
 
 def bootstrap() -> int:
@@ -193,6 +194,31 @@ def run_warehouse_stats() -> int:
     return 0
 
 
+def run_orchestrated_pipeline(stages: list[str] | None = None, fail_fast: bool = True) -> int:
+    """Executes the master automated data pipeline with retry & audit tracking."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    pipeline = MarketPulsePipeline(settings=settings)
+
+    result = pipeline.run(stages=stages, fail_fast=fail_fast)
+
+    print("\n" + "=" * 65)
+    print(f"PIPELINE RUN SUMMARY: {result.run_id}")
+    print("=" * 65)
+    print(f"Status:             {result.status.value}")
+    print(f"Total Duration:     {result.duration_seconds:.2f} seconds")
+    print(f"Total Records:      {result.total_records_processed}")
+    if result.error_summary:
+        print(f"Error Summary:      {result.error_summary}")
+    print("-" * 65)
+    print(f"{'Stage':<15} {'Status':<10} {'Duration':<12} {'Records':<10} {'Retries':<8}")
+    print("-" * 65)
+    for s in result.stages:
+        print(f"{s.stage_name:<15} {s.status.value:<10} {s.duration_seconds:6.2f}s     {s.records_processed:<10} {s.retry_count:<8}")
+    print("=" * 65)
+
+    return 0 if result.status.value == "SUCCESS" else 1
+
+
 def main() -> None:
     """CLI execution entrypoint with argument parsing."""
     parser = argparse.ArgumentParser(
@@ -254,10 +280,26 @@ def main() -> None:
         action="store_true",
         help="Display audit row counts and company performance summary from the warehouse.",
     )
+    parser.add_argument(
+        "--run-pipeline",
+        action="store_true",
+        help="Execute master automated data pipeline with retry policies, state tracking, and DB audit logging.",
+    )
+    parser.add_argument(
+        "--pipeline-stages",
+        nargs="+",
+        choices=["ingest", "process", "storage", "warehouse", "audit"],
+        default=None,
+        help="Select specific pipeline stages to execute (default: all stages in DAG sequence).",
+    )
 
     args = parser.parse_args()
 
-    if args.ingest:
+    if args.run_pipeline:
+        exit_code = run_orchestrated_pipeline(
+            stages=args.pipeline_stages,
+        )
+    elif args.ingest:
         exit_code = run_ingestion(
             source=args.source,
             period=args.period,

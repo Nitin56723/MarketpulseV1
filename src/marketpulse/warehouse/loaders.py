@@ -34,6 +34,15 @@ class WarehouseLoader:
     def __init__(self, db_manager: DatabaseManager) -> None:
         self.db = db_manager
 
+    def create_tables(self) -> None:
+        """Creates all Star Schema tables if they do not exist."""
+        from marketpulse.warehouse.schema import create_tables
+        create_tables(self.db.engine)
+
+    def seed_all_dimensions(self) -> Dict[str, int]:
+        """Convenience alias for seed_dimensions."""
+        return self.seed_dimensions()
+
     # =========================================================================
     # DIMENSION SEEDING
     # =========================================================================
