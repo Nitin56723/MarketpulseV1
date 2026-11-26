@@ -42,6 +42,11 @@ data/quarantine/*
 logs/*
 !logs/.gitkeep
 
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
 # Distribution / Packaging
 build/
 dist/

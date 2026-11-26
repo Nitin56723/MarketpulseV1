@@ -101,6 +101,12 @@ class Settings:
     quarantine_market_dir: Path = PROJECT_ROOT / "data" / "quarantine" / "market_data"
     quarantine_news_dir: Path = PROJECT_ROOT / "data" / "quarantine" / "news"
 
+    # Relational Warehouse (Module 5)
+    database_url: str = os.getenv(
+        "DATABASE_URL",
+        f"sqlite:///{PROJECT_ROOT / 'data' / 'marketpulse_warehouse.db'}",
+    )
+
     # Market assets
     benchmark_symbol: str = os.getenv("BENCHMARK_SYMBOL", DEFAULT_BENCHMARK)
     tracked_symbols: List[str] = field(

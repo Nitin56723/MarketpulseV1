@@ -1,9 +1,12 @@
 """
 Main entry point for MarketPulse.
 
-Provides CLI commands for system health check, configuration inspection,
-triggering data ingestion pipelines, managing the Medallion Data Lake,
-and executing data cleaning, validation, and quarantine pipelines.
+Provides CLI commands for:
+  - System health check & configuration inspection
+  - Data ingestion pipelines (Market OHLCV & Financial News)
+  - Medallion Data Lake management (Bronze -> Silver -> Gold Parquet)
+  - Data processing, validation, and quarantine diagnostics
+  - PostgreSQL / Relational Star Schema Data Warehouse loading and queries
 """
 
 import argparse
@@ -14,15 +17,14 @@ from marketpulse.ingestion.ingestion_runner import IngestionRunner
 from marketpulse.storage.data_lake import DataLake
 from marketpulse.processing.processing_pipeline import ProcessingPipeline
 from marketpulse.processing.quarantine import QuarantineManager
+from marketpulse.warehouse.database import get_database_manager
+from marketpulse.warehouse.schema import create_tables
+from marketpulse.warehouse.loaders import WarehouseLoader
+from marketpulse.warehouse.queries import WarehouseQueries
 
 
 def bootstrap() -> int:
-    """
-    Initializes system runtime, creates directories, and verifies configuration.
-
-    Returns:
-        Exit code (0 for success, non-zero for error).
-    """
+    """Initializes system runtime, creates directories, and verifies configuration."""
     settings.ensure_directories()
     logger = setup_logging(
         log_level=settings.log_level,
@@ -34,6 +36,7 @@ def bootstrap() -> int:
     logger.info("=" * 60)
     logger.info(f"Environment:       {settings.environment}")
     logger.info(f"Project Root:      {settings.project_root}")
+    logger.info(f"Database URL:      {settings.database_url}")
     logger.info(f"Bronze Market Dir: {settings.bronze_market_dir}")
     logger.info(f"Bronze News Dir:   {settings.bronze_news_dir}")
     logger.info(f"Silver Market Dir: {settings.silver_market_dir}")
@@ -41,7 +44,6 @@ def bootstrap() -> int:
     logger.info(f"Gold Returns Dir:  {settings.gold_returns_dir}")
     logger.info(f"Gold Metrics Dir:  {settings.gold_metrics_dir}")
     logger.info(f"Quarantine Dir:    {settings.quarantine_dir}")
-    logger.info(f"Logs Dir:          {settings.logs_dir}")
     logger.info(f"Benchmark Symbol:  {settings.benchmark_symbol}")
     logger.info(f"Tracked Stocks ({len(settings.tracked_symbols)}): {', '.join(settings.tracked_symbols)}")
 
@@ -133,6 +135,64 @@ def run_quarantine_stats() -> int:
     return 0
 
 
+def run_warehouse_init() -> int:
+    """Initializes database schema and seeds dimension tables."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    db = get_database_manager()
+    print(f"Connecting to database: {db.database_url}...")
+    create_tables(db.engine)
+    print("Star Schema tables created successfully.")
+
+    loader = WarehouseLoader(db)
+    counts = loader.seed_dimensions()
+    print(f"Dimensions seeded: {counts}")
+    return 0
+
+
+def run_warehouse_load() -> int:
+    """Loads certified Silver Parquet datasets into Star Schema fact tables."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    db = get_database_manager()
+    lake = DataLake()
+    loader = WarehouseLoader(db)
+
+    print("Loading Silver Stock Prices into fact_stock_prices...")
+    silver_market = lake.read_silver_market()
+    p_count = loader.load_stock_prices(silver_market)
+    print(f"  Loaded/Updated {p_count} stock price records.")
+
+    print("Loading Silver News Articles into fact_news_articles...")
+    silver_news = lake.read_silver_news()
+    n_count = loader.load_news_articles(silver_news)
+    print(f"  Loaded/Updated {n_count} news articles.")
+
+    print("Deriving Corporate Events into fact_company_events...")
+    e_count = loader.load_company_events()
+    print(f"  Derived {e_count} corporate events.")
+
+    return 0
+
+
+def run_warehouse_stats() -> int:
+    """Displays audit counts and performance summary across warehouse tables."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    db = get_database_manager()
+    queries = WarehouseQueries(db)
+
+    print("=== Star Schema Row Counts ===")
+    stats = queries.get_warehouse_stats()
+    print(json.dumps(stats, indent=2))
+
+    print("\n=== Company Performance Summary ===")
+    summary_df = queries.get_company_performance_summary()
+    if not summary_df.empty:
+        print(summary_df.to_string(index=False))
+    else:
+        print("No stock price facts loaded yet.")
+
+    return 0
+
+
 def main() -> None:
     """CLI execution entrypoint with argument parsing."""
     parser = argparse.ArgumentParser(
@@ -179,6 +239,21 @@ def main() -> None:
         action="store_true",
         help="View statistics on quarantined records rejected by validation rules.",
     )
+    parser.add_argument(
+        "--warehouse-init",
+        action="store_true",
+        help="Create Star Schema tables and seed dimensions (dim_company, dim_date, dim_source).",
+    )
+    parser.add_argument(
+        "--warehouse-load",
+        action="store_true",
+        help="Load Silver Parquet datasets into Star Schema fact tables with idempotent upsert.",
+    )
+    parser.add_argument(
+        "--warehouse-stats",
+        action="store_true",
+        help="Display audit row counts and company performance summary from the warehouse.",
+    )
 
     args = parser.parse_args()
 
@@ -196,6 +271,12 @@ def main() -> None:
         exit_code = run_processing()
     elif args.quarantine_stats:
         exit_code = run_quarantine_stats()
+    elif args.warehouse_init:
+        exit_code = run_warehouse_init()
+    elif args.warehouse_load:
+        exit_code = run_warehouse_load()
+    elif args.warehouse_stats:
+        exit_code = run_warehouse_stats()
     else:
         exit_code = bootstrap()
 
