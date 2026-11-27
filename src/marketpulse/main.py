@@ -25,6 +25,7 @@ from marketpulse.orchestration.pipeline import MarketPulsePipeline
 from marketpulse.analytics.service import AnalyticsService
 from marketpulse.ml.trainer import ModelTrainer
 from marketpulse.ml.predictor import ReturnPredictor
+from marketpulse.quality.monitor import DataQualityMonitor
 
 
 def bootstrap() -> int:
@@ -327,6 +328,60 @@ def run_event_prediction(symbol: str, category: str, headline: str) -> int:
     return 0
 
 
+def run_quality_check() -> int:
+    """Executes full data quality, freshness SLA, completeness, and drift audit."""
+    setup_logging(log_level=settings.log_level, logs_dir=settings.logs_dir)
+    monitor = DataQualityMonitor(settings=settings)
+
+    print("Executing Institutional Data Quality & Observability Audit...")
+    report = monitor.run_full_quality_audit()
+
+    print("\n" + "=" * 75)
+    print(f"DATA QUALITY & PIPELINE MONITORING AUDIT: [{report.overall_status}]")
+    print(f"Overall Platform Health Score: {report.quality_score:.1f}%")
+    print("=" * 75)
+
+    # 1. Freshness
+    if report.freshness and "metrics" in report.freshness:
+        print("\n--- 1. Data Freshness & SLAs ---")
+        for m in report.freshness["metrics"]:
+            print(f"  * {m['asset_name']:<22} | Lag: {m['lag_hours']:5.1f}h (SLA: {m['sla_hours']}h) | [{m['status']}]")
+
+    # 2. Completeness
+    print("\n--- 2. Completeness & Coverage ---")
+    comp = report.completeness
+    print(f"  * Coverage: {comp.get('covered_symbols_count')}/{comp.get('target_symbols_count')} symbols ({comp.get('coverage_percentage')}%)")
+    if comp.get("missing_symbols"):
+        print(f"  * Missing Symbols: {', '.join(comp.get('missing_symbols'))}")
+    else:
+        print("  * All 7 IT giants + benchmark (^CNXIT) have active price facts.")
+
+    # 3. Schemas
+    print("\n--- 3. Pandera Schema Contract Validation ---")
+    for ds, res in report.schema_validation.items():
+        status = res.get("status")
+        errors = res.get("errors", [])
+        err_note = f" (Errors: {errors})" if errors else ""
+        print(f"  * {ds:<22} | Status: {status}{err_note}")
+
+    # 4. Drift
+    print("\n--- 4. Statistical Distribution Drift (KS-Test) ---")
+    drift = report.drift
+    print(f"  * Status: {drift.get('status')} | {drift.get('message')}")
+
+    # 5. Alerts
+    if report.alerts:
+        print("\n--- Active Quality Alerts ---")
+        for a in report.alerts:
+            print(f"  [ALERT] {a}")
+    else:
+        print("\n[OK] Zero active quality alerts. All data invariants verified.")
+
+    print("=" * 75)
+    print(f"Detailed audit persisted to: {monitor.reports_dir / 'latest_quality_report.json'}")
+    return 0 if report.overall_status in ["PASS", "WARNING"] else 1
+
+
 def main() -> None:
     """CLI execution entrypoint with argument parsing."""
     parser = argparse.ArgumentParser(
@@ -440,10 +495,17 @@ def main() -> None:
         default="Company signs strategic multi-year cloud contract with record revenue boost",
         help="Headline text for prediction.",
     )
+    parser.add_argument(
+        "--quality-check",
+        action="store_true",
+        help="Run comprehensive data quality, freshness SLA, completeness, and drift audit.",
+    )
 
     args = parser.parse_args()
 
-    if args.train_models:
+    if args.quality_check:
+        exit_code = run_quality_check()
+    elif args.train_models:
         exit_code = run_model_training(bootstrap_scenarios=args.bootstrap_scenarios)
     elif args.predict_event:
         exit_code = run_event_prediction(
