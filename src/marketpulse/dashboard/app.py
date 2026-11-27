@@ -38,6 +38,25 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+# Hide default Streamlit Deploy button and chrome
+st.markdown(
+    """
+    <style>
+    .stAppDeployButton,
+    [data-testid="stDeployButton"],
+    .stDeployButton,
+    button[title="Deploy this app"],
+    div:has(> button[data-testid="stDeployButton"]) {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 
 def render_sidebar(settings: Settings) -> str:
     """Renders dashboard sidebar and returns selected navigation view."""
