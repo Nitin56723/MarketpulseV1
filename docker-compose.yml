@@ -1,0 +1,120 @@
+services:
+  # ----------------------------------------------------------------------------
+  # 1. PostgreSQL 16 Star Schema Analytical Data Warehouse
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: marketpulse-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: marketpulse
+      POSTGRES_PASSWORD: marketpulse_secure_password
+      POSTGRES_DB: marketpulse_dw
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marketpulse -d marketpulse_dw"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - marketpulse-network
+
+  # ----------------------------------------------------------------------------
+  # 2. MarketPulse FastAPI REST API Backend & MCP Service
+  # ----------------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: marketpulse-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://marketpulse:marketpulse_secure_password@postgres:5432/marketpulse_dw
+      ENVIRONMENT: production
+      LOG_LEVEL: INFO
+    volumes:
+      - marketpulse_data:/app/data
+      - marketpulse_logs:/app/logs
+      - marketpulse_models:/app/models
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - marketpulse-network
+    command: ["python", "-m", "marketpulse.main", "--api", "--api-host", "0.0.0.0", "--api-port", "8000"]
+
+  # ----------------------------------------------------------------------------
+  # 3. MarketPulse Streamlit Interactive Analytics Dashboard
+  # ----------------------------------------------------------------------------
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: marketpulse-dashboard
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://marketpulse:marketpulse_secure_password@postgres:5432/marketpulse_dw
+      ENVIRONMENT: production
+      LOG_LEVEL: INFO
+    volumes:
+      - marketpulse_data:/app/data
+      - marketpulse_logs:/app/logs
+      - marketpulse_models:/app/models
+    networks:
+      - marketpulse-network
+    command: ["python", "-m", "marketpulse.main", "--dashboard", "--dashboard-host", "0.0.0.0", "--dashboard-port", "8501"]
+
+  # ----------------------------------------------------------------------------
+  # 4. On-Demand Orchestrated Pipeline Runner
+  # ----------------------------------------------------------------------------
+  pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: marketpulse-pipeline-runner
+    profiles: ["tools"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://marketpulse:marketpulse_secure_password@postgres:5432/marketpulse_dw
+      ENVIRONMENT: production
+      LOG_LEVEL: INFO
+    volumes:
+      - marketpulse_data:/app/data
+      - marketpulse_logs:/app/logs
+      - marketpulse_models:/app/models
+    networks:
+      - marketpulse-network
+    command: ["python", "-m", "marketpulse.main", "--run-pipeline"]
+
+volumes:
+  postgres_data:
+    driver: local
+  marketpulse_data:
+    driver: local
+  marketpulse_logs:
+    driver: local
+  marketpulse_models:
+    driver: local
+
+networks:
+  marketpulse-network:
+    driver: bridge
