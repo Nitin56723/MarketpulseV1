@@ -382,6 +382,23 @@ def run_quality_check() -> int:
     return 0 if report.overall_status in ["PASS", "WARNING"] else 1
 
 
+def run_api(host: str = "127.0.0.1", port: int = 8000) -> int:
+    """Launches FastAPI Uvicorn server."""
+    import uvicorn
+    print(f"Starting MarketPulse API Server at http://{host}:{port}")
+    print(f"Swagger Documentation: http://{host}:{port}/docs")
+    print(f"ReDoc Documentation:   http://{host}:{port}/redoc")
+    uvicorn.run("marketpulse.api.app:app", host=host, port=port, reload=False)
+    return 0
+
+
+def run_mcp() -> int:
+    """Launches Model Context Protocol (MCP) server over stdio."""
+    from marketpulse.api.mcp_server import run_mcp_server
+    run_mcp_server()
+    return 0
+
+
 def main() -> None:
     """CLI execution entrypoint with argument parsing."""
     parser = argparse.ArgumentParser(
@@ -500,10 +517,35 @@ def main() -> None:
         action="store_true",
         help="Run comprehensive data quality, freshness SLA, completeness, and drift audit.",
     )
+    parser.add_argument(
+        "--api",
+        action="store_true",
+        help="Launch FastAPI REST backend server with Swagger documentation.",
+    )
+    parser.add_argument(
+        "--api-host",
+        default="127.0.0.1",
+        help="Host address for FastAPI server (default: 127.0.0.1).",
+    )
+    parser.add_argument(
+        "--api-port",
+        type=int,
+        default=8000,
+        help="Port number for FastAPI server (default: 8000).",
+    )
+    parser.add_argument(
+        "--mcp",
+        action="store_true",
+        help="Launch Model Context Protocol (MCP) server for AI agent tool integration.",
+    )
 
     args = parser.parse_args()
 
-    if args.quality_check:
+    if args.api:
+        exit_code = run_api(host=args.api_host, port=args.api_port)
+    elif args.mcp:
+        exit_code = run_mcp()
+    elif args.quality_check:
         exit_code = run_quality_check()
     elif args.train_models:
         exit_code = run_model_training(bootstrap_scenarios=args.bootstrap_scenarios)
