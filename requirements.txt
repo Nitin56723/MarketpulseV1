@@ -27,3 +27,7 @@ pydantic>=2.0.0
 fastapi>=0.100.0
 uvicorn[standard]>=0.23.0
 httpx>=0.25.0
+
+# Interactive Frontend Dashboard & Plotting (Module 11)
+streamlit>=1.30.0
+plotly>=5.18.0

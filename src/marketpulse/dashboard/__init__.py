@@ -1,0 +1,3 @@
+"""
+MarketPulse Streamlit dashboard package.
+"""

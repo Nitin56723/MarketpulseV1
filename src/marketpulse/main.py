@@ -399,6 +399,33 @@ def run_mcp() -> int:
     return 0
 
 
+def run_dashboard(host: str = "localhost", port: int = 8501) -> int:
+    """Launches interactive Streamlit dashboard."""
+    import subprocess
+    from pathlib import Path
+    dashboard_script = Path(__file__).parent / "dashboard" / "app.py"
+    print(f"Starting MarketPulse Streamlit Dashboard at http://{host}:{port}")
+    cmd = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(dashboard_script),
+        f"--server.address={host}",
+        f"--server.port={port}",
+        "--server.headless=true",
+    ]
+    try:
+        subprocess.run(cmd, check=True)
+        return 0
+    except KeyboardInterrupt:
+        print("\nStreamlit dashboard terminated.")
+        return 0
+    except Exception as e:
+        print(f"Failed to run Streamlit dashboard: {e}")
+        return 1
+
+
 def main() -> None:
     """CLI execution entrypoint with argument parsing."""
     parser = argparse.ArgumentParser(
@@ -538,10 +565,28 @@ def main() -> None:
         action="store_true",
         help="Launch Model Context Protocol (MCP) server for AI agent tool integration.",
     )
+    parser.add_argument(
+        "--dashboard",
+        action="store_true",
+        help="Launch interactive Streamlit dashboard.",
+    )
+    parser.add_argument(
+        "--dashboard-host",
+        default="localhost",
+        help="Host address for Streamlit dashboard (default: localhost).",
+    )
+    parser.add_argument(
+        "--dashboard-port",
+        type=int,
+        default=8501,
+        help="Port number for Streamlit dashboard (default: 8501).",
+    )
 
     args = parser.parse_args()
 
-    if args.api:
+    if args.dashboard:
+        exit_code = run_dashboard(host=args.dashboard_host, port=args.dashboard_port)
+    elif args.api:
         exit_code = run_api(host=args.api_host, port=args.api_port)
     elif args.mcp:
         exit_code = run_mcp()
