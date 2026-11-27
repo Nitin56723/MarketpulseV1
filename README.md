@@ -1,11 +1,9 @@
 # MarketPulse 📈
 ### Event-Driven Financial Intelligence & Quantitative Data Platform for Indian IT Stocks
 
-[![CI/CD Pipeline](https://github.com/nithinjohn/marketnews_bot/actions/workflows/ci.yml/badge.svg)](https://github.com/nithinjohn/marketnews_bot/actions)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.30+-FF4B4B.svg?logo=streamlit&logoColor=white)](https://streamlit.io)
-[![Docker](https://img.shields.io/badge/Docker-Multi--stage-2496ED.svg?logo=docker&logoColor=white)](https://www.docker.com/)
 [![Pandera](https://img.shields.io/badge/Data%20Contracts-Pandera-orange.svg)](https://pandera.readthedocs.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -97,7 +95,7 @@ MarketPulse tracks the top constituents of the **NIFTY IT Index** against the be
 
 ---
 
-## 🧩 12 Core Architecture Modules
+## 🧩 Core Architecture Modules
 
 | Module | Name | Key Functionality |
 |---|---|---|
@@ -112,13 +110,10 @@ MarketPulse tracks the top constituents of the **NIFTY IT Index** against the be
 | **Module 9** | **Data Quality Monitor** | Pandera schema validation, Ingestion latency freshness SLAs, Kolmogorov-Smirnov distribution drift detection, and health scoring. |
 | **Module 10** | **FastAPI & MCP Server** | Asynchronous REST API (OpenAPI 3.1 Swagger/ReDoc) and Model Context Protocol (MCP) server for Claude/Cursor/Agent integration. |
 | **Module 11** | **Interactive Streamlit UI** | 6-page interactive financial dashboard featuring Plotly candlesticks, cumulative abnormal return curves, beta risk gauges, and ML what-if simulator. |
-| **Module 12** | **Docker & CI/CD Deployment** | Multi-stage unprivileged Docker build, multi-service Docker Compose orchestration (PostgreSQL + API + UI), and GitHub Actions CI workflow. |
 
 ---
 
-## 🚀 Quickstart & Installation
-
-### Option A: Local Virtual Environment
+## 🚀 Quickstart & Setup
 
 ```bash
 # 1. Clone repository
@@ -137,20 +132,17 @@ pip install -r requirements.txt
 
 # 4. Bootstrap environment and verify configuration
 python -m marketpulse.main
-```
 
-### Option B: Docker Compose (Production Stack)
+# 5. Run end-to-end DAG pipeline
+python -m marketpulse.main --run-pipeline
 
-Start PostgreSQL 16, the FastAPI backend, and the Streamlit dashboard with a single command:
-
-```bash
-docker compose up -d --build
+# 6. Launch the interactive Streamlit Dashboard
+python -m marketpulse.main --dashboard
 ```
 
 - **Streamlit Interactive UI**: [http://localhost:8501](http://localhost:8501)
 - **FastAPI Interactive Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
 - **FastAPI Alternative Docs**: [http://localhost:8000/redoc](http://localhost:8000/redoc)
-- **PostgreSQL Warehouse**: `localhost:5432` (`marketpulse_dw`)
 
 ---
 
@@ -196,8 +188,8 @@ python -m marketpulse.main --predict-event --event-symbol INFY --event-category 
 python -m marketpulse.main --quality-check
 
 # Serving & User Interfaces
-python -m marketpulse.main --api --api-host 127.0.0.1 --api-port 8000
 python -m marketpulse.main --dashboard --dashboard-host localhost --dashboard-port 8501
+python -m marketpulse.main --api --api-host 127.0.0.1 --api-port 8000
 python -m marketpulse.main --mcp
 ```
 
